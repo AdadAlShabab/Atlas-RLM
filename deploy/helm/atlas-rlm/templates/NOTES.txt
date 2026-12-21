@@ -1,0 +1,12 @@
+Atlas-RLM is deploying.
+
+  kubectl port-forward svc/{{ include "atlas.fullname" . }} 8080:{{ .Values.service.port }}
+  open http://127.0.0.1:8080
+
+By default the chart uses the offline mock backend and the Docker sandbox backend.
+For production:
+  1. Set model.backend=openai and model.existingSecret to a secret with ATLAS_OPENAI_API_KEY.
+  2. Use a sandbox runtime class (gVisor/Kata) and do not give pods a Docker socket.
+  3. Replace SQLite with Postgres and add a Redis/Temporal worker.
+  4. Run: python -m atlas.cli gate
+This chart is a starting point, not a hardened production deployment.

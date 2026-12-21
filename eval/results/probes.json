@@ -1,0 +1,48 @@
+{
+  "note": "Synthetic S-NIAH/OOLONG-style probes. No LLM reader is used: this measures whether the evidence is present for RAG vs an exhaustive scan. It is not an official benchmark score and does not reproduce the paper's tables.",
+  "sniah": [
+    {
+      "chars": 32000,
+      "tokens_approx": 8000,
+      "rag_top4_contains_answer": 1.0,
+      "exhaustive_scan_contains_answer": 1.0
+    },
+    {
+      "chars": 128000,
+      "tokens_approx": 32000,
+      "rag_top4_contains_answer": 1.0,
+      "exhaustive_scan_contains_answer": 1.0
+    },
+    {
+      "chars": 512000,
+      "tokens_approx": 128000,
+      "rag_top4_contains_answer": 1.0,
+      "exhaustive_scan_contains_answer": 1.0
+    }
+  ],
+  "oolong": [
+    {
+      "records": 1000,
+      "tokens_approx": 11000,
+      "rag_top8_visible_blue_fraction": 0.4553,
+      "exhaustive_count_exact_rate": 1.0
+    },
+    {
+      "records": 4000,
+      "tokens_approx": 44000,
+      "rag_top8_visible_blue_fraction": 0.136,
+      "exhaustive_count_exact_rate": 1.0
+    },
+    {
+      "records": 16000,
+      "tokens_approx": 176000,
+      "rag_top8_visible_blue_fraction": 0.0378,
+      "exhaustive_count_exact_rate": 1.0
+    }
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ]
+}

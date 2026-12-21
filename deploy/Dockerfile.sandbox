@@ -1,0 +1,9 @@
+# Minimal sandbox image. It contains no project code and no credentials.
+# The runner is mounted read-write at /work/runner.py by the backend.
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /work
+# The backend drops all capabilities, sets no-new-privileges, no network,
+# read-only root and a tmpfs for /tmp. Do not add packages here.
+ENTRYPOINT []

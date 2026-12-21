@@ -1,0 +1,58 @@
+image:
+  repository: atlas-rlm/api
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+service:
+  port: 8080
+
+model:
+  backend: mock          # mock | openai
+  baseUrl: "http://vllm:8000/v1"
+  root: "mock-root"
+  sub: "mock-sub"
+  existingSecret: ""     # secret with ATLAS_OPENAI_API_KEY
+
+sandbox:
+  backend: docker        # docker | subprocess (dev only)
+  image: "atlas-rlm/sandbox:0.1.0"
+  runtimeClass: ""       # e.g. gvisor, kata
+
+budgets:
+  defaultUsd: "2.00"
+  hardUsd: "10.00"
+  maxIterations: "12"
+  maxSubCalls: "60"
+  maxDepth: "1"
+  wallClockSeconds: "300"
+
+persistence:
+  enabled: true
+  size: 10Gi
+  storageClass: ""
+
+resources:
+  requests: {cpu: "500m", memory: "1Gi"}
+  limits: {cpu: "2", memory: "4Gi"}
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+otel:
+  enabled: false
+  endpoint: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  fsGroup: 10001
+  seccompProfile: {type: RuntimeDefault}
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities: {drop: ["ALL"]}

@@ -1,251 +1,260 @@
 # Atlas-RLM
 
-An entitlement-aware **Recursive Language Model** platform with an honest task
-router, a hybrid RAG path, a hardened sandbox, coverage evidence, hard budgets, and
-a reproducible study of where RAG fails and where RLM does not help.
+**An entitlement-aware Recursive Language Model (RLM) platform with a hybrid RAG
+router.**
 
-This is a working reference implementation, not a benchmark victory lap. The
-offline mode is a deterministic scripted policy, not a language model. Real
-model-quality claims require a real backend and a gate run.
+Atlas-RLM is a reference implementation for routing questions to retrieval-augmented
+generation (RAG), hybrid retrieval, or recursive language model (RLM) workflows.
+It combines per-call document authorization, a sandboxed execution path, evidence
+validation, coverage tracking, and hard run budgets.
 
-## What it does
+> **Project status:** This is a research and demonstration project, not a
+> production-ready service. Its offline backend is a deterministic scripted policy,
+> not a language model. Benchmark results from that backend measure the harness and
+> synthetic corpus, not model quality.
 
-- **Corpus access layer**: document versions, structure-aware parsing, incremental
-  connectors, and a `CorpusHandle` that checks the calling user’s entitlements on
-  **every** call.
-- **RLM engine**: a persistent sandboxed Python REPL, recursive sub-calls, tiered
-  models, and hard limits on iterations, sub-calls, tokens, dollars, and wall clock.
-- **Sandbox**: hardened Docker for deployment (no network, read-only root, caps
-  dropped) and a dev-only subprocess backend for CI. No in-process execution in the product
-  path.
-- **Router**: lookup → RAG; multi-hop → hybrid; aggregation/audit → RLM, but only if
-  the model passes a **capability gate**.
-- **Evidence**: every claim cites document id, version and offsets. A coverage
-  ledger reconciles examined documents against the manifest and lists what was
-  skipped.
-- **Governance**: per-run cost, audit log, PII redaction, pre-flight estimate,
-  approval gate, optional self-consistency mode.
-- **API/UI/jobs**: async jobs, SSE progress, cancellation, run replay and diff.
+## Highlights
 
-## Quickstart (no API key, ~1 minute)
+- **Task-aware routing:** Use RAG for focused lookups, hybrid retrieval for
+  multi-document questions, and gated RLM execution for aggregation or exhaustive
+  review.
+- **Authorization at access time:** The corpus handle checks the caller's
+  entitlements on every operation; retrieval filters access before scoring.
+- **Controlled execution:** RLM code runs in a sandbox. The Docker backend disables
+  network access and applies filesystem and process restrictions; the subprocess
+  backend is for local development and tests only.
+- **Evidence and coverage:** Answers include verifiable citations, examined-document
+  coverage, and explicit partial-result status when a run stops early.
+- **Resource limits:** Runs enforce iteration, sub-call, token, cost, and wall-clock
+  budgets.
+- **Operational visibility:** Persisted run details, audit events, job progress,
+  cancellation, and optional OpenTelemetry tracing.
 
-Requires Python 3.11+.
+## How it works
+
+```mermaid
+flowchart LR
+    U[User] --> API[FastAPI]
+    API --> ROUTER[Task router and capability gate]
+    ROUTER -->|Focused lookup| RAG[RAG: BM25 and dense-lite]
+    ROUTER -->|Multi-hop or exhaustive task| RLM[RLM engine]
+    RLM --> SBX[Sandboxed Python runtime]
+    SBX -->|File mailbox| HANDLE[CorpusHandle]
+    HANDLE --> STORE[(Versioned document store)]
+    RAG --> STORE
+    RLM --> MODEL[OpenAI-compatible model gateway]
+    RAG --> MODEL
+    RLM --> EVIDENCE[Evidence verifier and coverage ledger]
+    EVIDENCE --> RESULT[Answer, evidence, coverage, and cost]
+```
+
+The router keeps ordinary lookups on the lower-latency RAG path. RLM and hybrid
+routes require the configured model to pass a capability gate; otherwise, the
+request falls back to RAG with an explanation. The coverage ledger describes the
+scope examined by a run—it does not certify documents outside that scope.
+
+## Quick start
+
+### Requirements
+
+- Python 3.11 or newer
+- pip
+
+The default mock backend runs without an API key.
+
+### Install and run the demo
 
 ```bash
 python -m pip install -r requirements.txt
 python -m pip install -e . --no-deps
-
 python -m atlas.cli demo
 ```
 
-`demo` seeds 206 documents, runs the capability gate, executes all four demo packs,
-runs the three-seed study, and writes:
+The demo seeds the sample corpus, runs the capability gate and demo tasks, and
+generates reports:
 
-- `data/demo_report.html` — populated report you can open in a browser
-- `data/demo_results.json` — full answers, evidence, coverage, cost, trajectory
-- `study/results/study.md` — Part A study table
-- `data/ground_truth.json` — seeded truth
+- `data/demo_report.html` — browsable summary
+- `data/demo_report.md` — Markdown summary
+- `data/demo_results.json` — run outputs, evidence, coverage, and costs
+- `study/results/study.md` — study summary
+- `data/ground_truth.json` — generated evaluation truth
 
-Then start the UI:
+To start the API and web UI after the demo:
 
 ```bash
 python -m uvicorn atlas.api.app:app --host 127.0.0.1 --port 8080
 ```
 
-Open <http://127.0.0.1:8080>. Select a demo pack, press **Estimate**, then **Run**.
-The result shows answer, evidence, coverage, cost and a step-by-step trajectory.
+Open <http://127.0.0.1:8080>. Select a demo pack, choose **Estimate**, then **Run**.
 
-On Linux/macOS, `make demo`, `make api`, `make test`, `make study`, `make verify`
-are thin wrappers. `make` is not installed in every Windows shell; use the `python
--m atlas.cli ...` commands there.
+On Linux and macOS, the Makefile provides `make demo`, `make api`, `make test`,
+`make study`, and `make verify`. On Windows, run the Python commands directly;
+`make` may not be installed in your shell.
 
-## Use a real model
+## Configure a real model
 
-The platform speaks the OpenAI chat-completions protocol, so it works with vLLM,
-LiteLLM, or a cloud gateway.
+Atlas-RLM supports OpenAI chat-completions-compatible endpoints, including compatible
+local servers and gateways. Set the backend and model configuration before running
+the gate:
 
 ```bash
 export ATLAS_MODEL_BACKEND=openai
 export ATLAS_OPENAI_BASE_URL=http://127.0.0.1:8000/v1
-export ATLAS_OPENAI_API_KEY=...
+export ATLAS_OPENAI_API_KEY=your-api-key
 export ATLAS_ROOT_MODEL=your-strong-model
-export ATLAS_SUB_MODEL=your-cheap-model
+export ATLAS_SUB_MODEL=your-efficient-model
+
 python -m atlas.cli seed --reset
-python -m atlas.cli gate          # REQUIRED before RLM mode unlocks
+python -m atlas.cli gate
 python -m atlas.cli ask "Compare indemnification caps across all contracts." --user auditor
 ```
 
-The router downgrades RLM/hybrid to RAG when the gate is missing or failed, and it
-says why in the response. This is deliberate.
+In PowerShell, set the same variables with `$env:NAME = "value"` before running the
+Python commands. Replace the sample endpoint and model identifiers with values for
+your provider. Treat API keys as secrets; do not commit them.
+
+The capability gate is required before RLM mode is enabled. A missing or failed gate
+causes the router to use RAG instead.
 
 ## API
 
+Start the service as described above, then use the HTTP API:
+
 ```bash
-curl -s localhost:8080/health
-curl -s -X POST localhost:8080/api/estimate \
+curl -s http://127.0.0.1:8080/health
+
+curl -s -X POST http://127.0.0.1:8080/api/estimate \
   -H 'content-type: application/json' \
   -d '{"question":"Count all errors by service"}'
-curl -s -X POST localhost:8080/api/jobs \
+
+curl -s -X POST http://127.0.0.1:8080/api/jobs \
   -H 'content-type: application/json' \
   -d '{"question":"List all contracts missing a termination clause","user":"auditor","kind":"contract_review","force_route":"rlm"}'
-curl -s localhost:8080/api/jobs/<job_id>
-curl -N localhost:8080/api/jobs/<job_id>/events   # SSE
-curl -s localhost:8080/api/runs
-curl -s localhost:8080/api/runs/<a>/diff/<b>
-curl -s localhost:8080/api/audit?limit=20
-curl -s localhost:8080/metrics
+
+curl -s http://127.0.0.1:8080/api/jobs/<job_id>
+curl -N http://127.0.0.1:8080/api/jobs/<job_id>/events
+curl -s http://127.0.0.1:8080/api/runs
+curl -s http://127.0.0.1:8080/api/runs/<run_a>/diff/<run_b>
+curl -s "http://127.0.0.1:8080/api/audit?limit=20"
+curl -s http://127.0.0.1:8080/metrics
 ```
 
-Dev auth uses the `X-User` header (default `auditor`). `ATLAS_AUTH_MODE=oidc` is
-stubbed and refuses to run until real JWT validation is added. See
-`docs/04-security.md`.
+The development authentication path uses the `X-User` header (default user:
+`auditor`). OIDC is not implemented; production authentication must not rely on the
+development header.
 
-## What the harness measured
+## Evaluation snapshot
 
-Three seeds, 206 documents, 312,566 characters (~78k tokens). Mock/scripted backend,
-so these are **harness and structure** results, not model-quality results.
+The included study uses a generated corpus of 206 unique documents and a deterministic
+scripted policy. These figures are harness measurements, not comparisons of real
+language models:
 
-| Finding | RAG | RLM |
-|---|---|---|
-| Recall of missing-clause docs @10 | 33.3% | 100% (coverage) |
-| Sees **all** relevant @10 | 0% | 100% |
-| Errors visible for counting @10 | 55.8% | 100% exact |
-| Lookup top-1 | 100% | 100% |
-| Stale versions in top-5 | 60% | 0% (active scope) |
-| Late-filter ACL leak | 34.7% | 0% (pre-filtered) |
-| Table answer | chunk split | 100% |
-| Wall time (100-doc audit) | 0.38 s lookup | ~4.5 s |
+| Evaluation | RAG | RLM |
+|---|---:|---:|
+| Missing-clause evidence recall at `k=10` | 33.3% | 100% in the tested scope |
+| All relevant documents found at `k=10` | 0% | 100% coverage in the tested scope |
+| Error events visible for counting at `k=10` | 55.8% | 100% exact aggregation |
+| Lookup top-1 accuracy | 100% | 100% |
+| Lookup latency in the local harness | 378 ms | 446 ms |
+| 100-document exhaustive review latency | — | approximately 4.5 s |
 
-Conclusions:
-1. **RAG wins lookup.** The router keeps it there.
-2. **RAG cannot certify completeness.** Top-k is a sample, not a certificate.
-3. **RLM fixes counting and coverage** at higher latency and cost, and introduces a
-   code-execution attack surface.
-4. **Several enterprise problems are not solved by RLM**: permission sync, bad ACL
-   metadata, OCR errors, duplicates, conflicting authorities.
-5. **Deeper recursion is not a free dial.** Published reproductions show depth 2 can
-   reduce accuracy and inflate latency; default depth is 1, tuned per model.
+These are small, synthetic, single-machine results; the mock backend has no model
+cost. The RAG lookup latency is retrieval time, while RLM latency includes its
+workflow, so treat the numbers as illustrative rather than a production performance
+comparison. See the [benchmark report](docs/08-benchmark-report.md) for methods,
+confidence intervals, and limitations.
 
-Full method, numbers, confidence intervals and deviations:
-`docs/08-benchmark-report.md`. Research summary with dates and links:
-`docs/01-research.md`.
+## Security and deployment caveats
 
-## Verification checklist
+- The local subprocess sandbox is **not** an isolation boundary. Do not use it for
+  untrusted workloads.
+- The Docker sandbox applies restrictions, but it does not protect against kernel
+  vulnerabilities. For hostile multi-tenant code, use a stronger runtime such as
+  gVisor, Kata Containers, or Firecracker.
+- OIDC/JWT validation and tenant isolation are not implemented. Do not expose the
+  demo authentication model or run multiple tenants against a shared database.
+- The Compose setup is a single-host demo. It uses a restricted Docker socket proxy,
+  but is not a production control plane.
+- SQLite, in-process jobs, the dense-lite retriever, and the scripted offline policy
+  are demonstration components. Review the [security notes](docs/04-security.md)
+  and [known limitations](docs/07-limitations.md) before deployment.
+
+### Docker Compose demo
+
+The Compose sandbox path is intended for Linux/macOS or Windows through WSL2. It
+requires an absolute host path to the data directory because the Docker daemon
+resolves sandbox bind mounts:
 
 ```bash
-# 1. ACL: user A must never see user B's documents through any path
-python -m pytest tests/test_acl.py -q
-python -m atlas.cli verify        # includes direct handle + retrieval checks
+export ATLAS_HOST_DATA_DIR="$(pwd)/data"
+export ATLAS_UID="$(id -u)"
+export ATLAS_GID="$(id -g)"
+mkdir -p "$ATLAS_HOST_DATA_DIR"
+docker info
+docker compose config --quiet
+docker compose up --build
+```
 
-# 2. Sandbox limits and escape attempts
-python -m pytest tests/test_sandbox.py tests/test_injection.py -q
+Open <http://127.0.0.1:8080>. On Windows, run this Compose workflow in WSL2. The
+native local Python quick start is separate and uses the development subprocess
+backend.
 
-# 3. Budget caps and partial results
-python -m pytest tests/test_budget.py -q
+The Helm chart is a manifest skeleton, not a ready-to-run sandbox deployment. A
+Kubernetes deployment needs a supported sandbox runtime and production-grade
+authentication, storage, and job processing. See the [scaling guide](docs/06-scaling.md).
 
-# 4. Router and capability gate
-python -m pytest tests/test_router.py tests/test_gate.py -q
-python -m atlas.cli gate
+## Development and verification
 
-# 5. Coverage ledger and evidence
-python -m pytest tests/test_ledger.py -q
+Run the test suite and the built-in verification checks:
 
-# Everything, including the API job path
+```bash
 python -m pytest -q
 python -m atlas.cli verify
 ```
 
-All eight `atlas.cli verify` checks pass on the demo corpus: ACL direct, ACL
-pre-filter, sandbox limits, budget stop, router, gate block, coverage/evidence,
-audit.
+Useful commands:
 
-## Repository layout
-
-```
-atlas/
-  api/            FastAPI app, jobs/SSE, static UI
-  corpus/         store, parser, retriever, CorpusHandle, connectors
-  demo/           seeded corpus loader
-  evidence/       coverage ledger, claim verifier
-  governance/     PII redaction
-  llm/            OpenAI-compatible client, offline mock, registry
-  observability/  optional OTLP tracer
-  rag/            BM25 + dense-lite + rerank baseline
-  rlm/            budgets, engine, answer protocol, prompts, scripted policy, cache
-  router/         classifier, gate, router
-  sandbox/        Docker/subprocess backends, policy, runner, mailbox
-  service.py      orchestration, escalation, fallback, consensus
-  verify.py       runnable checklist
-eval/             corpus generator, public-style probes
-study/            three-seed part A study
-tests/            ACL, sandbox, injection, budget, router, gate, ledger, API
-docs/             research, brief, architecture, security, runbook, scaling, limits
-deploy/           sandbox image, Helm chart
+```bash
+python -m atlas.cli seed --reset
+python -m atlas.cli gate
+python -m atlas.cli study --seeds 3
+python -m atlas.cli bench
+python -m atlas.cli serve --port 8080
 ```
 
-## Design notes
+`atlas.cli verify` exercises authorization, sandbox limits, budget handling, routing,
+the capability gate, evidence/coverage, and audit behavior.
 
-- **Why a file mailbox?** It works with `--network none`, on Windows, and inside
-  Docker without opening a port. Every corpus call is authorised on the host by the
-  user’s groups at call time.
-- **Why depth 1?** The paper’s own v3 and an independent reproduction show
-  model-dependent degradation. Depth is a tuned setting, not a quality dial.
-- **Why a gate?** RLM scaffolding can underperform a plain model or RAG for weaker
-  open models. A model unlocks RLM only after beating the RAG baseline by a margin.
-- **Why report partial results?** A hard budget that silently returns a confident
-  answer is worse than a labelled partial answer with a coverage ledger.
+## Repository guide
 
-## Deployment
+| Path | Contents |
+|---|---|
+| `atlas/api/` | FastAPI application, jobs, server-sent events, and static UI |
+| `atlas/corpus/` | Document storage, parsing, retrieval, access handle, and connectors |
+| `atlas/evidence/` | Claim verification and coverage ledger |
+| `atlas/governance/` | PII redaction |
+| `atlas/llm/` | OpenAI-compatible client and mock backend |
+| `atlas/rag/` | RAG pipeline |
+| `atlas/rlm/` | RLM engine, budgets, cache, prompts, and answer protocol |
+| `atlas/router/` | Classification, capability gate, and routing |
+| `atlas/sandbox/` | Sandbox policies, runners, and backends |
+| `docs/` | Research, architecture, security, operations, scaling, and evaluation |
+| `eval/` | Generated evaluation corpus and benchmark probes |
+| `study/` | Reproducible multi-seed study |
+| `tests/` | Unit and integration tests |
+| `deploy/` | Sandbox image and Helm chart skeleton |
 
-- Demo (Linux or macOS, Docker Engine or Docker Desktop):
-  ```bash
-  export ATLAS_HOST_DATA_DIR="$(pwd)/data"
-  export ATLAS_UID="$(id -u)" ATLAS_GID="$(id -g)"
-  mkdir -p "$ATLAS_HOST_DATA_DIR"
-  docker info >/dev/null 2>&1 || { echo 'Docker is not reachable'; exit 1; }
-  docker compose config --quiet
-  docker compose up --build
-  ```
-  Open `http://127.0.0.1:8080`. The API uses a restricted Docker socket proxy, not
-  the raw socket. `ATLAS_HOST_DATA_DIR` must be an absolute host path: the host
-  daemon resolves the sandbox bind mount, so a container path such as `/app/data`
-  will not work. The API refuses to start if the Docker sandbox is selected but no
-  Docker API answers.
-- Windows: use WSL2 for this Compose path. A native Windows Docker Desktop host does
-  not accept the Linux host path used for the sandbox bind mount. The bare-metal
-  `python -m atlas.cli demo` path uses the subprocess backend and is not a container
-  isolation boundary.
-- Kubernetes: `deploy/helm/atlas-rlm` is a manifest skeleton, not a working sandbox
-  deployment. A normal pod has no Docker daemon, so the default Docker backend
-  cannot start. Add a real sandbox runtime adapter (gVisor/Kata/Firecracker) before
-  you deploy it. See `docs/06-scaling.md`.
-- Production must set `ATLAS_ENV=production` and `ATLAS_SANDBOX_BACKEND=docker`;
-  the subprocess backend refuses to start in production. Do not use Compose as the
-  production control plane.
+Additional reading:
 
-## Version pins and things to verify
-
-- Python ≥3.11. Tested here on 3.12.7.
-- `pydantic==2.13.4`, `httpx==0.28.1`, `fastapi==0.115.6`, `uvicorn==0.34.0`,
-  `PyYAML==6.0.3`, `pytest==9.1.1`.
-- Optional research adapters, not runtime dependencies:
-  - `rlms==0.1.4` (PyPI, 6 Dec 2026; docs marked WIP; MIT). Check
-    `pip index versions rlms` and the repo API before writing an adapter.
-  - DSPy 3.5.0 for `dspy.RLM`; its default sandbox is Deno + Pyodide WASM.
-- The platform does not pin or call `rlms`/DSPy. The comparison table in
-  `docs/01-research.md` is dated 2026-12-12.
-- Verify benchmark numbers before quoting: the study is synthetic, small, and
-  scripted-policy based.
-
-## Known limitations
-
-See `docs/07-limitations.md`. The short list: SQLite/in-process jobs, no real
-embedding model, no PDF/DOCX parser, OIDC stub, no tenant enforcement in the demo,
-no mid-run checkpoint, scripted offline policy, and no reproduction of full public
-benchmarks.
+- [Research summary](docs/01-research.md)
+- [Executive brief](docs/02-executive-brief.md)
+- [Architecture](docs/03-architecture.md)
+- [Security](docs/04-security.md)
+- [Operations runbook](docs/05-runbook.md)
+- [Scaling](docs/06-scaling.md)
+- [Limitations](docs/07-limitations.md)
+- [Benchmark report](docs/08-benchmark-report.md)
 
 ## License
 
-Apache-2.0. See `LICENSE`.
-#   A t l a s - R L M  
- 
+Licensed under the [Apache License 2.0](LICENSE).

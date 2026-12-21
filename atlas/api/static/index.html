@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas-RLM</title>
+<style>
+:root{--ink:#16202a;--muted:#5b6b7a;--line:#d9e2ea;--accent:#0b6e69;--bg:#f6f9fb;--warn:#a15c00;--bad:#a3261b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#0e2a33;color:#eaf6f4;padding:1rem 1.4rem;display:flex;gap:1.2rem;align-items:center;flex-wrap:wrap}
+header h1{font-size:1.15rem;margin:0;letter-spacing:.02em}
+.badge{background:#1d4c52;border:1px solid #336b70;border-radius:999px;padding:.2rem .6rem;font-size:.75rem}
+.badge.bad{background:#5a1d18;border-color:#8a3a30}.badge.ok{background:#14453f;border-color:#2b6e63}
+main{max-width:1180px;margin:1.2rem auto;padding:0 1rem;display:grid;grid-template-columns:1.25fr .75fr;gap:1.1rem}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:1rem}
+h2{font-size:.95rem;margin:.2rem 0 .7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+label{display:block;font-size:.8rem;color:var(--muted);margin:.5rem 0 .2rem}
+textarea,input,select{width:100%;padding:.5rem .6rem;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff}
+textarea{min-height:92px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6rem}
+button{border:0;background:var(--accent);color:#fff;padding:.55rem .9rem;border-radius:7px;font:inherit;cursor:pointer}
+button.secondary{background:#e7eef2;color:var(--ink)}button.small{padding:.3rem .55rem;font-size:.78rem}
+button:disabled{opacity:.5;cursor:wait}
+.actions{display:flex;gap:.5rem;margin-top:.8rem;flex-wrap:wrap}
+pre{background:#0f1d24;color:#dbe9ee;padding:.8rem;border-radius:8px;overflow:auto;max-height:360px;font-size:.78rem;white-space:pre-wrap}
+.muted{color:var(--muted);font-size:.8rem}table{width:100%;border-collapse:collapse;font-size:.8rem}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:.35rem .3rem;vertical-align:top}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin:.4rem 0}
+.metric{background:#f1f7f7;border:1px solid #d4e6e4;border-radius:7px;padding:.5rem}
+.metric b{display:block;font-size:1.05rem}.metric span{font-size:.7rem;color:var(--muted)}
+.tabs{display:flex;gap:.3rem;margin:.7rem 0}.tabs button{background:#e7eef2;color:var(--ink);font-size:.8rem}
+.tabs button.active{background:var(--accent);color:#fff}
+.panel{display:none}.panel.active{display:block}
+#log{max-height:180px;overflow:auto;font-size:.76rem;background:#f4f8fa;border:1px solid var(--line);border-radius:7px;padding:.5rem}
+.logline{padding:.1rem 0;border-bottom:1px dotted #e0e8ee}.logline span{color:var(--muted)}
+.runitem{display:flex;justify-content:space-between;gap:.4rem;border-bottom:1px solid var(--line);padding:.4rem 0;font-size:.78rem;cursor:pointer}
+.runitem:hover{background:#f4f8fa}.warn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--accent)}
+.footer{grid-column:1/-1;text-align:center;color:var(--muted);font-size:.75rem;padding:1rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>Atlas-RLM</h1>
+  <span class="badge" id="backend">backend: …</span>
+  <span class="badge" id="gate">gate: …</span>
+  <span class="badge" id="sandbox">sandbox: …</span>
+  <span class="badge" id="corpus">corpus: …</span>
+</header>
+<main>
+  <section class="card">
+    <h2>Ask</h2>
+    <label for="q">Question</label>
+    <textarea id="q" placeholder="Compare indemnification caps across all active vendor contracts and list every missing termination clause."></textarea>
+    <div class="row3">
+      <div><label for="user">User</label><select id="user">
+        <option>auditor</option><option>alice</option><option>bob</option><option>carol</option><option>dave</option><option>admin</option>
+      </select></div>
+      <div><label for="kind">Task kind</label><select id="kind">
+        <option value="">auto</option><option>lookup</option><option>multihop</option><option>aggregation</option>
+        <option>exhaustive</option><option>contract_review</option><option>compliance_gap</option>
+        <option>log_sweep</option><option>codescan</option><option>version</option>
+      </select></div>
+      <div><label for="route">Route</label><select id="route">
+        <option value="">auto</option><option value="rag">rag</option><option value="hybrid">hybrid</option><option value="rlm">rlm</option>
+      </select></div>
+    </div>
+    <div class="row3">
+      <div><label for="budget">Budget (USD, hard cap)</label><input id="budget" type="number" min="0.01" step="0.25" value="2.00"></div>
+      <div><label for="demo">Demo pack</label><select id="demo"><option value="">— load a task —</option></select></div>
+      <div><label for="hs">High stakes</label><select id="hs"><option value="false">no</option><option value="true">self-consistency x2</option></select></div>
+    </div>
+    <div class="actions">
+      <button id="estimate" class="secondary">Estimate</button>
+      <button id="run">Run</button>
+      <button id="cancel" class="secondary" disabled>Cancel</button>
+    </div>
+    <p class="muted" id="estimateOut">Auto-routing uses rules plus the capability gate. Deep tasks run as background jobs.</p>
+    <h2 style="margin-top:1rem">Progress</h2>
+    <div id="log"><div class="muted">No run yet.</div></div>
+    <div id="result"></div>
+  </section>
+
+  <aside>
+    <section class="card">
+      <h2>Runs</h2>
+      <div id="runs" class="muted">Loading…</div>
+      <div class="row" style="margin-top:.6rem">
+        <select id="diffA"></select><select id="diffB"></select>
+      </div>
+      <button class="secondary small" id="diff" style="margin-top:.5rem">Diff runs</button>
+      <pre id="diffOut" style="display:none"></pre>
+    </section>
+    <section class="card" style="margin-top:1rem">
+      <h2>Capability gate</h2>
+      <div id="gateDetail" class="muted">Loading…</div>
+    </section>
+    <section class="card" style="margin-top:1rem">
+      <h2>Legend</h2>
+      <p class="muted">RAG = top-k retrieval. Hybrid = retrieval + RLM over candidates. RLM = code over the entitled corpus with a coverage ledger. Mock backend = scripted reference policy, not a language model.</p>
+    </section>
+  </aside>
+  <div class="footer">Atlas-RLM 0.1.0 · every claim carries document id, version and offsets</div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let tasks = {}, jobId = null, es = null, lastResult = null;
+
+async function j(path, opts={}) {
+  const r = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  if (!r.ok) throw new Error((await r.text()).slice(0,400));
+  return r.json();
+}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function fmt(n,d=4){return Number(n||0).toFixed(d)}
+
+async function meta(){
+  const m = await j('/api/meta');
+  $('backend').textContent = 'backend: ' + m.models.backend + (m.models.mock?' (mock)':'');
+  $('backend').className = 'badge ' + (m.models.mock?'bad':'ok');
+  $('sandbox').textContent = 'sandbox: ' + m.sandbox;
+  $('corpus').textContent = `corpus: ${m.counts.documents} rows`;
+  const g = m.gate || {};
+  $('gate').textContent = 'gate: ' + (g.passed ? 'passed' : 'locked');
+  $('gate').className = 'badge ' + (g.passed?'ok':'bad');
+  $('gateDetail').innerHTML = g.passed
+    ? `<p class="ok">RLM mode unlocked.</p><p class="muted">RLM ${fmt(g.score,3)} vs RAG ${fmt(g.baseline,3)} · margin ${fmt(g.margin,2)}</p><pre style="max-height:220px">${esc(JSON.stringify(g.detail?.per_task||[],null,1))}</pre>`
+    : `<p class="bad">RLM mode locked.</p><p class="muted">${esc(g.reason||'No gate result for this model and prompt template.')}</p>`;
+  tasks = {}; (m.demo_tasks||[]).forEach(t=>tasks[t.task_id]=t);
+  $('demo').innerHTML = '<option value="">— load a task —</option>' + (m.demo_tasks||[]).map(t=>`<option value="${esc(t.task_id)}">${esc(t.task_id)} · ${esc(t.kind)}</option>`).join('');
+}
+$('demo').onchange = e => {
+  const t = tasks[e.target.value]; if(!t) return;
+  $('q').value = t.question; $('kind').value = t.kind || '';
+  $('q').dataset.scope = JSON.stringify(t.scope||{}); $('q').dataset.params = JSON.stringify(t.params||{});
+};
+async function estimate(){
+  const q = $('q').value.trim(); if(!q) return;
+  try{
+    const e = await j('/api/estimate',{method:'POST',body:JSON.stringify({question:q,kind:$('kind').value||null})});
+    const es = e.estimate;
+    $('estimateOut').innerHTML = `Route <b>${esc(es.route)}</b> · ${esc(e.reason)} · ~${es.tokens_estimate} tokens · ~${es.latency_s_estimate}s · $${fmt(es.cost_usd_estimate,3)}`;
+  }catch(err){$('estimateOut').textContent = 'Estimate failed: '+err.message;}
+}
+$('estimate').onclick = estimate;
+
+async function run(){
+  const q = $('q').value.trim(); if(!q){$('q').focus();return;}
+  $('run').disabled = true; $('cancel').disabled = false; $('result').innerHTML='';
+  $('log').innerHTML = '<div class="muted">Submitting…</div>';
+  let scope={}, params={};
+  try{scope = JSON.parse($('q').dataset.scope||'{}')}catch(_){}
+  try{params = JSON.parse($('q').dataset.params||'{}')}catch(_){}
+  const body = {question:q,user:$('user').value,kind:$('kind').value||null,scope:scope,params:params,
+    force_route:$('route').value||null,budget_usd:Number($('budget').value||2),approved:true,
+    high_stakes:$('hs').value==='true'};
+  try{
+    const r = await j('/api/jobs',{method:'POST',body:JSON.stringify(body)});
+    jobId = r.job_id; watch(jobId);
+  }catch(err){ addLog('error', err.message); $('run').disabled=false; }
+}
+function addLog(kind, text){
+  const el = document.createElement('div'); el.className='logline';
+  el.innerHTML = `<span>${esc(kind)}</span> ${esc(text)}`;
+  $('log').appendChild(el); $('log').scrollTop = 1e9;
+}
+function watch(id){
+  if(es) es.close();
+  es = new EventSource(`/api/jobs/${id}/events`);
+  es.onmessage = ev => {
+    const d = JSON.parse(ev.data);
+    if(d.type==='job_end'){ es.close(); poll(id); return; }
+    if(d.type==='sandbox_step') addLog('step '+d.step, (d.ok?'ok':'error') + ' · ' + (d.stdout||d.error||'').slice(0,160));
+    else if(d.type==='sub_call') addLog('sub-call', (d.cached?'cached':'') + ' ' + (d.model||''));
+    else if(d.type==='run_start') addLog('start', `kind=${d.kind} scope_docs=${d.scope_docs}`);
+    else if(d.type==='engine_error') addLog('error', d.error);
+    else addLog(d.type||'event', JSON.stringify(d).slice(0,180));
+  };
+  es.onerror = () => { es.close(); setTimeout(()=>poll(id), 800); };
+}
+async function poll(id){
+  try{
+    const job = await j('/api/jobs/'+id);
+    if(job.status==='completed'){ showResult(job.result); loadRuns(); }
+    else if(job.status==='failed'){ addLog('failed', job.error||''); }
+    else setTimeout(()=>poll(id), 900);
+  }catch(e){ addLog('error', e.message); }
+}
+$('run').onclick = run;
+$('cancel').onclick = async () => { if(jobId){ await j(`/api/jobs/${jobId}/cancel`,{method:'POST'}); addLog('cancel','requested'); } };
+
+function showResult(r){
+  lastResult = r;
+  if(!r){ $('result').innerHTML='<p class="bad">No result.</p>'; return; }
+  const a=r.answer||{}, cov=r.coverage||{}, ev=r.evidence||{}, b=r.budget||{};
+  const claims = (ev.claims||[]).slice(0,200);
+  $('result').innerHTML = `
+    <h2 style="margin-top:1rem">Result</h2>
+    <div class="metrics">
+      <div class="metric"><b>${esc(r.status)}</b><span>status</span></div>
+      <div class="metric"><b>${esc(r.route)}</b><span>route</span></div>
+      <div class="metric"><b>${fmt(b.cost_usd)}</b><span>USD</span></div>
+      <div class="metric"><b>${cov.examined_docs||0}/${cov.manifest_docs||0}</b><span>docs examined</span></div>
+    </div>
+    <div class="tabs">
+      <button class="active" data-tab="answer">Answer</button><button data-tab="evidence">Evidence (${ev.supported||0}/${ev.total||0})</button>
+      <button data-tab="coverage">Coverage</button><button data-tab="cost">Cost</button><button data-tab="traj">Trajectory</button>
+    </div>
+    <div class="panel active" id="tab-answer"><p>${esc(a.content)}</p>
+      ${a.findings?`<pre>${esc(JSON.stringify(a.findings,null,2).slice(0,8000))}</pre>`:''}
+      <p class="muted">${esc(a.notes||'')} ${r.error?(' · '+esc(r.error)):''}</p>
+      ${r.consensus?`<p class="${r.consensus.agree?'ok':'warn'}">Self-consistency: ${r.consensus.agree?'runs agree':'runs disagree'} (${r.consensus.runs} runs).</p>`:''}
+    </div>
+    <div class="panel" id="tab-evidence"><table><tr><th>Claim</th><th>Document</th><th>Offsets</th><th>Quote</th></tr>
+      ${claims.map(c=>`<tr><td>${esc(c.claim)}</td><td>${esc(c.doc_id)}@${esc(c.version)}</td><td>${c.start}–${c.end}</td><td>${esc((c.quote||'').slice(0,160))}</td></tr>`).join('')}</table>
+      ${ev.unsupported_claims?.length?`<p class="bad">Unsupported: ${esc(ev.unsupported_claims.join(' | '))}</p>`:''}
+    </div>
+    <div class="panel" id="tab-coverage"><p>Scope documents: ${cov.manifest_docs||0}; examined: ${cov.examined_docs||0}; doc coverage ${(100*(cov.doc_coverage||0)).toFixed(1)}%; chars ${(100*(cov.char_coverage||0)).toFixed(1)}%.</p>
+      <p>Complete: <b class="${cov.complete?'ok':'warn'}">${cov.complete}</b>. Skipped: ${Object.keys(cov.skipped||{}).length}. Reads: ${cov.reads||0}; ops: ${cov.ops||0}.</p>
+      <pre>${esc(JSON.stringify((cov.per_doc||[]).filter(d=>d.skipped||d.coverage<1).slice(0,60),null,1))}</pre></div>
+    <div class="panel" id="tab-cost"><pre>${esc(JSON.stringify(b,null,2))}</pre><p class="muted">Cache: ${esc(JSON.stringify(r.cache||{}))}</p></div>
+    <div class="panel" id="tab-traj"><pre>${esc(JSON.stringify((r.trajectory||[]).map(x=>({step:x.step,type:x.type,ok:x.ok,code:(x.code||'').slice(0,400),stdout:(x.stdout||'').slice(0,300),error:x.error,model:x.model,cost:x.cost_usd})),null,2).slice(0,18000))}</pre></div>`;
+  document.querySelectorAll('.tabs button').forEach(btn=>btn.onclick=()=>{
+    document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active'); $('tab-'+btn.dataset.tab).classList.add('active');
+  });
+  $('run').disabled=false; $('cancel').disabled=true;
+}
+
+async function loadRuns(){
+  const runs = await j('/api/runs?limit=25');
+  $('runs').innerHTML = runs.length ? runs.map(r=>`<div class="runitem" data-id="${esc(r.run_id)}">
+    <span>${esc(r.kind)} · ${esc(r.status)}<br><span class="muted">${esc(r.question)}</span></span>
+    <span class="muted">$${fmt(r.cost_usd)}<br>${r.docs||0} docs</span></div>`).join('') : '<div class="muted">No runs yet.</div>';
+  $('runs').querySelectorAll('.runitem').forEach(el=>el.onclick=async()=>{
+    const r = await j('/api/runs/'+el.dataset.id); showResult(r);
+  });
+  $('diffA').innerHTML = runs.map(r=>`<option value="${esc(r.run_id)}">${esc(r.run_id.slice(0,14))} ${esc(r.kind)}</option>`).join('');
+  $('diffB').innerHTML = $('diffA').innerHTML;
+  if(runs.length>1) $('diffB').selectedIndex=1;
+}
+$('diff').onclick = async ()=>{
+  try{
+    const d = await j(`/api/runs/${$('diffA').value}/diff/${$('diffB').value}`);
+    $('diffOut').style.display='block'; $('diffOut').textContent = JSON.stringify(d,null,2);
+  }catch(e){ $('diffOut').style.display='block'; $('diffOut').textContent=e.message; }
+};
+meta(); loadRuns();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "atlas.fullname" . }}
+data:
+  ATLAS_MODEL_BACKEND: {{ .Values.model.backend | quote }}
+  ATLAS_OPENAI_BASE_URL: {{ .Values.model.baseUrl | quote }}
+  ATLAS_ROOT_MODEL: {{ .Values.model.root | quote }}
+  ATLAS_SUB_MODEL: {{ .Values.model.sub | quote }}
+  ATLAS_SANDBOX_BACKEND: {{ .Values.sandbox.backend | quote }}
+  ATLAS_SANDBOX_IMAGE: {{ .Values.sandbox.image | quote }}
+  ATLAS_DEFAULT_BUDGET_USD: {{ .Values.budgets.defaultUsd | quote }}
+  ATLAS_HARD_BUDGET_USD: {{ .Values.budgets.hardUsd | quote }}
+  ATLAS_MAX_ITERATIONS: {{ .Values.budgets.maxIterations | quote }}
+  ATLAS_MAX_SUB_CALLS: {{ .Values.budgets.maxSubCalls | quote }}
+  ATLAS_MAX_DEPTH: {{ .Values.budgets.maxDepth | quote }}
+  ATLAS_WALL_CLOCK_SECONDS: {{ .Values.budgets.wallClockSeconds | quote }}
+  ATLAS_DB_PATH: /data/atlas.db
+  ATLAS_RUNS_DIR: /data/runs
+  ATLAS_OTEL_ENABLED: {{ ternary "1" "0" .Values.otel.enabled | quote }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.otel.endpoint | quote }}

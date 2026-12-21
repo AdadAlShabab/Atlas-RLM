@@ -1,0 +1,65 @@
+# Demo stack. The API talks to a restricted Docker socket proxy, not the raw
+# socket. Compose still needs a host path because the host daemon resolves sandbox
+# bind mounts. Set ATLAS_HOST_DATA_DIR to an absolute host path before start.
+#
+# This is a single-host demo. For production use a separate sandbox runtime
+# (gVisor/Kata/Firecracker) and do not expose the Docker API to the API process.
+services:
+  dockerproxy:
+    # Pin by digest in a production mirror. 3.4 is the current supported tag.
+    image: tecnativa/docker-socket-proxy:3.4
+    environment:
+      # Enough for `docker run --rm`; no exec, volumes, networks or swarm.
+      CONTAINERS: "1"
+      POST: "1"
+      ALLOW_START: "1"
+      ALLOW_STOP: "1"
+      IMAGES: "1"
+      INFO: "1"
+      VERSION: "1"
+      PING: "1"
+      EXEC: "0"
+      VOLUMES: "0"
+      NETWORKS: "0"
+      SYSTEM: "0"
+      SWARM: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
+  api:
+    build: .
+    image: atlas-rlm/api:0.1.0
+    user: "${ATLAS_UID:-1000}:${ATLAS_GID:-1000}"
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ATLAS_MODEL_BACKEND: ${ATLAS_MODEL_BACKEND:-mock}
+      ATLAS_OPENAI_BASE_URL: ${ATLAS_OPENAI_BASE_URL:-http://host.docker.internal:8000/v1}
+      ATLAS_OPENAI_API_KEY: ${ATLAS_OPENAI_API_KEY:-}
+      ATLAS_ROOT_MODEL: ${ATLAS_ROOT_MODEL:-mock-root}
+      ATLAS_SUB_MODEL: ${ATLAS_SUB_MODEL:-mock-sub}
+      ATLAS_SANDBOX_BACKEND: docker
+      ATLAS_SANDBOX_IMAGE: atlas-rlm/sandbox:0.1.0
+      # The daemon sees host paths. This must be the host path mounted at /app/data.
+      ATLAS_SANDBOX_HOST_RUNS_DIR: ${ATLAS_HOST_DATA_DIR:?Set ATLAS_HOST_DATA_DIR to the absolute host path of ./data}/runs
+      ATLAS_DB_PATH: /app/data/atlas.db
+      ATLAS_RUNS_DIR: /app/data/runs
+      ATLAS_ENV: demo
+      DOCKER_HOST: tcp://dockerproxy:2375
+      HOME: /tmp
+    volumes:
+      - ${ATLAS_HOST_DATA_DIR:?Set ATLAS_HOST_DATA_DIR to the absolute host path of ./data}:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    depends_on:
+      - dockerproxy
+
+  sandbox-image:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.sandbox
+    image: atlas-rlm/sandbox:0.1.0
+    command: ["true"]
+    restart: "no"

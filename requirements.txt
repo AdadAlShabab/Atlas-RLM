@@ -1,0 +1,9 @@
+# Runtime (pinned; check for newer versions before a production rollout)
+pydantic==2.13.4
+httpx==0.28.1
+fastapi==0.115.6
+uvicorn==0.34.0
+PyYAML==6.0.3
+
+# Test
+pytest==9.1.1

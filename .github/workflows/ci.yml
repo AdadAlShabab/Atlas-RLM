@@ -1,0 +1,29 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -e . --no-deps
+      - run: python -m pytest -q
+      - name: Verification checklist
+        run: python -m atlas.cli verify
+        env:
+          ATLAS_DB_PATH: ./data/ci.db
+          ATLAS_RUNS_DIR: ./data/ci-runs
+      - name: Seed and run one RLM task
+        run: |
+          python -m atlas.cli seed --reset
+          python -m atlas.cli gate
