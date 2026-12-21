@@ -53,6 +53,38 @@ routes require the configured model to pass a capability gate; otherwise, the
 request falls back to RAG with an explanation. The coverage ledger describes the
 scope examined by a run—it does not certify documents outside that scope.
 
+## Why combine RAG and RLM?
+
+Many knowledge-work questions are not simple lookups. Questions such as “Which
+contracts are missing this clause?” or “How many incidents occurred for each
+service?” require examining and comparing a collection of records. A conventional
+RAG pipeline retrieves a ranked top-*k* set of passages. That is efficient for
+finding a fact, but the retrieved sample does not prove that every relevant record
+was found. Missing a passage can make an aggregate incomplete or make an “all clear”
+answer incorrect.
+
+RLM adds a controlled, programmatic way to inspect document structure, read selected
+spans, and aggregate results across a scope. In this project, the execution is
+budgeted and sandboxed, while a coverage ledger records which documents were
+examined and evidence validation checks claims against cited text. This makes RLM
+useful for tasks where completeness within a defined scope matters—not a universal
+replacement for retrieval.
+
+The hybrid design uses each approach where it fits:
+
+1. **RAG handles focused lookups** with a fast ranked search.
+2. **Hybrid retrieval narrows multi-document work** to a candidate set before deeper
+   analysis.
+3. **RLM handles aggregation and exhaustive review** when the task requires broader
+   coverage and the model has passed the capability gate.
+
+This routing aims to avoid paying the latency and model-call cost of RLM for every
+question, while avoiding unsupported completeness claims from top-*k* retrieval.
+Coverage only applies to the scope actually examined; for candidate-based hybrid
+work, the quality of candidate selection still matters. See the
+[benchmark report](docs/08-benchmark-report.md) and
+[executive brief](docs/02-executive-brief.md) for the study results and caveats.
+
 ## Quick start
 
 ### Requirements
